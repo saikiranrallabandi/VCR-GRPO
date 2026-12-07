@@ -1,0 +1,30 @@
+# VCR-GRPO Requirements
+# =====================
+# OPT-350M SFT Training for ToolBench
+
+# Core ML
+torch>=2.0.0
+transformers>=4.40.0
+accelerate>=0.27.0
+datasets>=2.16.0
+
+# PEFT/LoRA
+peft>=0.10.0
+
+# Training
+trl>=0.8.0
+bitsandbytes>=0.42.0
+
+# Evaluation
+evaluate>=0.4.0
+rouge-score>=0.1.2
+nltk>=3.8.0
+
+# Utilities
+numpy>=1.24.0
+pandas>=2.0.0
+tqdm>=4.66.0
+wandb>=0.16.0  # Optional: for experiment tracking
+
+# Modal (optional, for cloud training)
+modal>=0.60.0

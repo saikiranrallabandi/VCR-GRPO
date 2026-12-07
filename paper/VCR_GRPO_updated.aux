@@ -1,0 +1,172 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{shao2024deepseek}
+\citation{yu2025dapo}
+\citation{schulman2017ppo}
+\citation{toolrl2025}
+\citation{gspo2025}
+\citation{shao2024deepseek}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\newlabel{eq:collapse}{{1}{1}{Introduction}{equation.1.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}GRPO and Collapse Mitigation}{1}{subsection.2.1}\protected@file@percent }
+\citation{yu2025dapo}
+\citation{wang2026sage}
+\citation{hapo2026}
+\citation{qae2025}
+\citation{dragrpo2025}
+\citation{chen2024murphy}
+\citation{lightman2023verify}
+\citation{plannerr1}
+\citation{jhandi2024small}
+\citation{rallabandi2025decomposed}
+\citation{allal2024smollm}
+\citation{abdin2024phi3}
+\citation{shao2024deepseek}
+\citation{yu2025dapo}
+\citation{wang2026sage}
+\citation{hapo2026}
+\citation{qae2025}
+\citation{dragrpo2025}
+\citation{chen2024murphy}
+\citation{lightman2023verify}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces The zero-reward collapse problem and VCR-GRPO recovery. \textbf  {Left:} Standard GRPO on SLMs---all samples receive the same reward, producing zero advantage and wasting the training step. \textbf  {Right:} VCR-GRPO applies recovery operators (SRR, VGP, PSE) to extract fine-grained partial credit, producing non-zero advantages. \textbf  {Takeaway:} VCR-GRPO recovers 69.9\% of collapsed batches that vanilla GRPO discards entirely.\relax }}{2}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:overview}{{1}{2}{The zero-reward collapse problem and VCR-GRPO recovery. \textbf {Left:} Standard GRPO on SLMs---all samples receive the same reward, producing zero advantage and wasting the training step. \textbf {Right:} VCR-GRPO applies recovery operators (SRR, VGP, PSE) to extract fine-grained partial credit, producing non-zero advantages. \textbf {Takeaway:} VCR-GRPO recovers 69.9\% of collapsed batches that vanilla GRPO discards entirely.\relax }{figure.caption.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Advantage Estimation and Reward Design}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Comparison with prior approaches to GRPO training challenges.\relax }}{2}{table.caption.2}\protected@file@percent }
+\newlabel{tab:comparison}{{1}{2}{Comparison with prior approaches to GRPO training challenges.\relax }{table.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Small Language Models}{2}{subsection.2.3}\protected@file@percent }
+\citation{shao2024deepseek}
+\citation{rallabandi2025decomposed}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Collapse rate by model scale.\relax }}{3}{table.caption.3}\protected@file@percent }
+\newlabel{tab:scale}{{2}{3}{Collapse rate by model scale.\relax }{table.caption.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Background: GRPO and the Collapse Problem}{3}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}GRPO Formulation}{3}{subsection.3.1}\protected@file@percent }
+\newlabel{eq:advantage}{{2}{3}{GRPO Formulation}{equation.3.2}{}}
+\newlabel{eq:grpo_loss}{{3}{3}{GRPO Formulation}{equation.3.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}The Collapse Condition}{3}{subsection.3.2}\protected@file@percent }
+\newlabel{eq:collapse_condition}{{4}{3}{The Collapse Condition}{equation.3.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Collapse Rate vs.\ Model Scale}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Theoretical Analysis of Collapse}{3}{subsection.3.4}\protected@file@percent }
+\newlabel{sec:theory}{{3.4}{3}{Theoretical Analysis of Collapse}{subsection.3.4}{}}
+\newlabel{eq:collapse_prob}{{5}{3}{Theoretical Analysis of Collapse}{equation.3.5}{}}
+\newlabel{alg:vcr}{{\caption@xref {alg:vcr}{ on input line 277}}{3}{Overview}{figure.caption.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Method: VCR-GRPO}{3}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Overview}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Syntax Repair Recovery (SRR)}{3}{subsection.4.2}\protected@file@percent }
+\citation{zhang2022opt}
+\citation{jhandi2024small}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces PSE reward contributions by component.\relax }}{4}{table.caption.5}\protected@file@percent }
+\newlabel{tab:pse}{{3}{4}{PSE reward contributions by component.\relax }{table.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Verifier-Guided Patch (VGP)}{4}{subsection.4.3}\protected@file@percent }
+\newlabel{eq:vgp}{{6}{4}{Verifier-Guided Patch (VGP)}{equation.4.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Partial Success Extraction (PSE)}{4}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Combining Operators}{4}{subsection.4.5}\protected@file@percent }
+\newlabel{eq:combined}{{7}{4}{Combining Operators}{equation.4.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Experiments}{4}{section.5}\protected@file@percent }
+\newlabel{sec:experiments}{{5}{4}{Experiments}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Experimental Setup}{4}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Evaluation Metrics}{4}{subsection.5.2}\protected@file@percent }
+\newlabel{sec:metrics}{{5.2}{4}{Evaluation Metrics}{subsection.5.2}{}}
+\newlabel{eq:cr}{{8}{4}{Evaluation Metrics}{equation.5.8}{}}
+\newlabel{eq:rr}{{9}{4}{Evaluation Metrics}{equation.5.9}{}}
+\newlabel{eq:ctr}{{10}{4}{Evaluation Metrics}{equation.5.10}{}}
+\newlabel{eq:gur}{{11}{4}{Evaluation Metrics}{equation.5.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Collapse Rate Analysis}{4}{subsection.5.3}\protected@file@percent }
+\newlabel{sec:collapse_analysis}{{5.3}{4}{Collapse Rate Analysis}{subsection.5.3}{}}
+\citation{shao2024deepseek}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Collapse type distribution across three SFT quality levels. Collapse follows a U-curve: high at extremes (strong/weak), lowest at medium quality. Collapse \emph  {type} transitions from all-incorrect to all-correct as model quality improves.\relax }}{5}{table.caption.6}\protected@file@percent }
+\newlabel{tab:collapse_main}{{4}{5}{Collapse type distribution across three SFT quality levels. Collapse follows a U-curve: high at extremes (strong/weak), lowest at medium quality. Collapse \emph {type} transitions from all-incorrect to all-correct as model quality improves.\relax }{table.caption.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Gradient signal recovery results across three baselines. VCR-GRPO recovers 69.9\% of negatively collapsed batches on weak SFT; positive collapse (all correct) is inherently unrecoverable.\relax }}{5}{table.caption.7}\protected@file@percent }
+\newlabel{tab:recovery}{{5}{5}{Gradient signal recovery results across three baselines. VCR-GRPO recovers 69.9\% of negatively collapsed batches on weak SFT; positive collapse (all correct) is inherently unrecoverable.\relax }{table.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Recovery Results}{5}{subsection.5.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Consolidated evaluation metrics across all baselines. GUR measures effective gradient utilization (higher is better).\relax }}{5}{table.caption.8}\protected@file@percent }
+\newlabel{tab:consolidated}{{6}{5}{Consolidated evaluation metrics across all baselines. GUR measures effective gradient utilization (higher is better).\relax }{table.caption.8}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces VCR-GRPO improvement over vanilla GRPO. GUR improvement is most significant on the weak baseline, where negative collapse is prevalent.\relax }}{5}{table.caption.9}\protected@file@percent }
+\newlabel{tab:improvement}{{7}{5}{VCR-GRPO improvement over vanilla GRPO. GUR improvement is most significant on the weak baseline, where negative collapse is prevalent.\relax }{table.caption.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}Consolidated Results}{5}{subsection.5.5}\protected@file@percent }
+\citation{toolrl2025}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Operator contributions on weak SFT baseline. VGP is the primary contributor; all operators are complementary.\relax }}{6}{table.caption.10}\protected@file@percent }
+\newlabel{tab:operator_ablation}{{8}{6}{Operator contributions on weak SFT baseline. VGP is the primary contributor; all operators are complementary.\relax }{table.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Collapse type distribution across three baselines. Strong models exhibit exclusively positive collapse (all correct); weak models exhibit predominantly negative collapse (all incorrect). The medium baseline is the transition point. VCR-GRPO targets negative collapse, where recovery is both possible and most needed.\relax }}{6}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:collapse_dist}{{2}{6}{Collapse type distribution across three baselines. Strong models exhibit exclusively positive collapse (all correct); weak models exhibit predominantly negative collapse (all incorrect). The medium baseline is the transition point. VCR-GRPO targets negative collapse, where recovery is both possible and most needed.\relax }{figure.caption.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}Operator Ablation}{6}{subsection.5.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.7}Collapse Type Transition}{6}{subsection.5.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Collapse probability vs.\ sample success probability. The theoretical curve (Eq.\nobreakspace  {}\ref  {eq:collapse_prob}) predicts a U-shape for binary rewards. Measured points deviate because the reward function is continuous (not binary), but the qualitative U-shape is confirmed: minimum collapse near $p\!\approx \!0.5$, rising at extremes.\relax }}{6}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:collapse_curve}{{3}{6}{Collapse probability vs.\ sample success probability. The theoretical curve (Eq.~\ref {eq:collapse_prob}) predicts a U-shape for binary rewards. Measured points deviate because the reward function is continuous (not binary), but the qualitative U-shape is confirmed: minimum collapse near $p\!\approx \!0.5$, rising at extremes.\relax }{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.8}Collapse Probability Validation}{6}{subsection.5.8}\protected@file@percent }
+\newlabel{sec:validation}{{5.8}{6}{Collapse Probability Validation}{subsection.5.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.9}Training Dynamics}{6}{subsection.5.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.10}Impact of Reward Granularity on Collapse}{6}{subsection.5.10}\protected@file@percent }
+\newlabel{sec:reward_granularity}{{5.10}{6}{Impact of Reward Granularity on Collapse}{subsection.5.10}{}}
+\citation{gspo2025}
+\citation{chen2024murphy}
+\citation{yu2025dapo}
+\citation{gspo2025}
+\citation{rcgrpo2026}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Training dynamics over 500 steps (weak SFT baseline). Collapse rate remains stable at $\sim $28--30\%; GRPO recovers 0\% throughout; VCR-GRPO maintains 68--74\% recovery rate. VCR-GRPO consistently produces non-zero gradient from collapsed batches that vanilla GRPO discards entirely.\relax }}{7}{figure.caption.13}\protected@file@percent }
+\newlabel{fig:dynamics}{{4}{7}{Training dynamics over 500 steps (weak SFT baseline). Collapse rate remains stable at $\sim $28--30\%; GRPO recovers 0\% throughout; VCR-GRPO maintains 68--74\% recovery rate. VCR-GRPO consistently produces non-zero gradient from collapsed batches that vanilla GRPO discards entirely.\relax }{figure.caption.13}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Impact of reward granularity on collapse rate. Fine-grained rewards reduce collapse by 83\% relative, from 13.0\% to 2.2\%.\relax }}{7}{table.caption.14}\protected@file@percent }
+\newlabel{tab:reward_impact}{{9}{7}{Impact of reward granularity on collapse rate. Fine-grained rewards reduce collapse by 83\% relative, from 13.0\% to 2.2\%.\relax }{table.caption.14}{}}
+\newlabel{eq:finegrained}{{12}{7}{Impact of Reward Granularity on Collapse}{equation.5.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.11}Computational Efficiency}{7}{subsection.5.11}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Computational overhead comparison.\relax }}{7}{table.caption.15}\protected@file@percent }
+\newlabel{tab:overhead}{{10}{7}{Computational overhead comparison.\relax }{table.caption.15}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Recovered gradient quality analysis.\relax }}{7}{table.caption.16}\protected@file@percent }
+\newlabel{tab:gradient_quality}{{11}{7}{Recovered gradient quality analysis.\relax }{table.caption.16}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Discussion}{7}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Why Collapse Is Worse in SLMs}{7}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Relationship to GSPO and DAPO}{7}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Recovered Gradient Quality}{7}{subsection.6.3}\protected@file@percent }
+\citation{gspo2025}
+\citation{zhang2022opt}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}When VCR-GRPO Helps Most}{8}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}Limitations}{8}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{8}{section.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces OPT-350M model and training configuration.\relax }}{8}{table.caption.17}\protected@file@percent }
+\newlabel{tab:config}{{12}{8}{OPT-350M model and training configuration.\relax }{table.caption.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Implementation Details}{8}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Model Architecture}{8}{subsection.8.1}\protected@file@percent }
+\bibcite{schulman2017ppo}{1}
+\bibcite{shao2024deepseek}{2}
+\bibcite{yu2025dapo}{3}
+\bibcite{jhandi2024small}{4}
+\bibcite{chen2024murphy}{5}
+\bibcite{deepseekr1}{6}
+\bibcite{lightman2023verify}{7}
+\bibcite{qin2023toolllm}{8}
+\bibcite{wang2024toolace}{9}
+\bibcite{zhang2022opt}{10}
+\bibcite{hu2022lora}{11}
+\bibcite{ouyang2022instructgpt}{12}
+\bibcite{rallabandi2025decomposed}{13}
+\bibcite{allal2024smollm}{14}
+\bibcite{abdin2024phi3}{15}
+\bibcite{wang2026sage}{16}
+\bibcite{hapo2026}{17}
+\bibcite{qae2025}{18}
+\bibcite{dragrpo2025}{19}
+\bibcite{plannerr1}{20}
+\bibcite{toolrl2025}{21}
+\bibcite{gspo2025}{22}
+\bibcite{rcgrpo2026}{23}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Dataset Construction}{9}{subsection.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Reproducibility}{9}{subsection.8.3}\protected@file@percent }
+\gdef \@abspage@last{9}

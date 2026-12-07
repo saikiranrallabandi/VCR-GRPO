@@ -1,0 +1,57 @@
+[project]
+name = "vcr-grpo"
+version = "0.1.0"
+description = "VCR-GRPO: Efficient Zero-Reward Recovery for Small Language Models Under 500M Parameters"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Sai Kiran Rallabandi", email = "reachrallabandi@gmail.com" }
+]
+keywords = ["grpo", "reinforcement-learning", "llm", "tool-calling", "neurips"]
+
+dependencies = [
+    "torch>=2.0.0",
+    "transformers>=4.40.0",
+    "accelerate>=0.27.0",
+    "datasets>=2.16.0",
+    "peft>=0.10.0",
+    "trl>=0.8.0",
+    "bitsandbytes>=0.42.0",
+    "evaluate>=0.4.0",
+    "rouge-score>=0.1.2",
+    "nltk>=3.8.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+modal = [
+    "modal>=0.60.0",
+]
+wandb = [
+    "wandb>=0.16.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]

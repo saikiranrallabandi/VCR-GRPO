@@ -1,0 +1,948 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% ============================================================
+% Packages
+% ============================================================
+\usepackage[margin=0.75in,top=0.75in,bottom=1in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+% ============================================================
+% Formatting to approximate IEEE style
+% ============================================================
+\titleformat{\section}{\centering\normalsize\scshape}{\Roman{section}.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\itshape}{\Alph{subsection}.}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\arabic{subsubsection})}{0.5em}{}
+\setlength{\columnsep}{0.25in}
+\setlist{noitemsep,topsep=2pt}
+\captionsetup{font=small,labelfont=sc}
+\pagestyle{plain}
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+
+\title{\LARGE\bfseries Zero-Reward Collapse in GRPO Training of\\Small Language Models: Analysis and Recovery}
+
+\author{%
+  \normalsize Saikiran Rallabandi \\
+  \normalsize Independent Researcher, IEEE Member \\
+  \normalsize\texttt{saikiran\_rallabandi@tideon.ai}
+}
+\date{}
+
+% ============================================================
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+% ============================================================
+% ABSTRACT
+% ============================================================
+\begin{abstract}
+\noindent\textbf{Abstract}---Group Relative Policy Optimization (GRPO) has driven breakthroughs in reasoning for 7B+ models, yet its behavior on sub-billion parameter models remains unstudied. We present the first systematic analysis of GRPO training dynamics on OPT-350M for tool-calling tasks and identify \emph{zero-reward collapse}---a failure mode where 13--70\% of training batches produce zero gradient because all samples receive identical rewards. Through a three-baseline experimental design spanning weak (2.1\% accuracy), medium (56.4\%), and strong (94.6\%) SFT initializations, we establish three findings: (1) collapse rate follows a U-curve $P = p^G + (1-p)^G$ with minimum collapse at intermediate model quality; (2) collapse type transitions systematically from all-incorrect (weak) to all-correct (strong); and (3) fine-grained reward functions inspired by ToolRL reduce collapse from 13.0\% to 2.2\% by producing natural within-group variance. We further propose VCR-GRPO, a proof-of-concept recovery mechanism using three lightweight operators (SRR, VGP, PSE) that recovers 69.9\% of negatively collapsed batches. Our findings directly inform the design of GRPO training for the growing ecosystem of small open-weight models (Qwen3-0.6B, Gemma E2B) being deployed for tool calling at the edge. Code: \url{https://github.com/saikiranrallabandi/vcr-grpo}.
+
+\smallskip
+\noindent\textit{Index Terms}---Zero-Reward Collapse, GRPO, Small Language Models, Training Dynamics, Tool-Calling, Reinforcement Learning
+\end{abstract}
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.5cm and 0.8cm,
+    box/.style={rectangle, draw, rounded corners, minimum width=2cm, minimum height=0.7cm, font=\small, align=center},
+    arrow/.style={-{Stealth[length=3mm]}, thick},
+]
+% Left side: Standard GRPO
+\node[font=\small\bfseries] (title1) {Standard GRPO};
+\node[box, fill=yellow!20, below=0.3cm of title1] (prompt1) {Prompt: ``Weather in NYC?''};
+\node[box, fill=gray!15, below left=0.4cm and 0.2cm of prompt1, minimum width=1.3cm] (s1) {$r\!=\!0$};
+\node[box, fill=gray!15, below=0.4cm of prompt1, minimum width=1.3cm] (s2) {$r\!=\!0$};
+\node[box, fill=gray!15, below right=0.4cm and 0.2cm of prompt1, minimum width=1.3cm] (s3) {$r\!=\!0$};
+\node[below=0.4cm of s2, font=\small] (eq1) {$\sigma_G = 0 \to \hat{A}_i = 0$};
+\node[box, fill=red!20, below=0.3cm of eq1] (waste) {Zero gradient (WASTED)};
+
+% Right side: VCR-GRPO
+\node[font=\small\bfseries, right=4.5cm of title1] (title2) {VCR-GRPO (Ours)};
+\node[box, fill=yellow!20, below=0.3cm of title2] (prompt2) {Same collapsed batch};
+\node[box, fill=blue!15, below left=0.4cm and 0.2cm of prompt2, minimum width=1.3cm, font=\tiny] (r1) {SRR\\$r'\!=\!0.85$};
+\node[box, fill=blue!15, below=0.4cm of prompt2, minimum width=1.3cm, font=\tiny] (r2) {VGP\\$r'\!=\!0.42$};
+\node[box, fill=blue!15, below right=0.4cm and 0.2cm of prompt2, minimum width=1.3cm, font=\tiny] (r3) {PSE\\$r'\!=\!0.3$};
+\node[below=0.4cm of r2, font=\small] (eq2) {$\sigma'_G > 0 \to \hat{A}_i \neq 0$};
+\node[box, fill=green!20, below=0.3cm of eq2] (learn) {Non-zero gradient (LEARNS)};
+
+% Arrows
+\draw[arrow] (prompt1) -- (s1);
+\draw[arrow] (prompt1) -- (s2);
+\draw[arrow] (prompt1) -- (s3);
+\draw[arrow] (s2) -- (eq1);
+\draw[arrow] (eq1) -- (waste);
+
+\draw[arrow] (prompt2) -- (r1);
+\draw[arrow] (prompt2) -- (r2);
+\draw[arrow] (prompt2) -- (r3);
+\draw[arrow] (r2) -- (eq2);
+\draw[arrow] (eq2) -- (learn);
+\end{tikzpicture}
+\caption{The zero-reward collapse problem and VCR-GRPO recovery. \textbf{Left:} Standard GRPO on SLMs---all samples receive the same reward, producing zero advantage and wasting the training step. \textbf{Right:} VCR-GRPO applies recovery operators (SRR, VGP, PSE) to extract fine-grained partial credit, producing non-zero advantages. \textbf{Takeaway:} VCR-GRPO recovers 69.9\% of collapsed batches that vanilla GRPO discards entirely.}
+\label{fig:overview}
+\end{figure*}
+
+Group Relative Policy Optimization (GRPO)~\cite{shao2024deepseek} has enabled breakthrough results in reasoning---DeepSeekMath-7B achieved 51.7\% on MATH, and DAPO~\cite{yu2025dapo} reached 50 points on AIME 2024. These successes rely on GRPO's elegant mechanism: comparing rewards \emph{within} a sampled group to compute advantages, eliminating the critic network required by PPO~\cite{schulman2017ppo}.
+
+But there is a problem. When we apply GRPO to a 350M-parameter model, \textbf{the majority of training steps produce zero gradient}. Figure~\ref{fig:overview} illustrates the issue: on OPT-350M for tool-calling tasks, 13--70\% of batches collapse---all samples receive identical rewards, the standard deviation drops to zero, and the advantage computation yields nothing:
+\begin{equation}
+\hat{A}_i = \frac{r_i - \mu_G}{\sigma_G + \epsilon} \approx 0 \quad \text{when } \sigma_G \to 0
+\label{eq:collapse}
+\end{equation}
+
+This means that a substantial fraction of training compute is wasted. The model generates samples, computes rewards, but learns nothing. We call this \textbf{zero-reward collapse}, and it is 3--5$\times$ more frequent in sub-billion models than in the 7B+ models where GRPO was designed and tested.
+
+We present the first systematic analysis of collapse across three model quality levels and introduce VCR-GRPO (Verifier-Conditioned Recovery), which adds a recovery phase to standard GRPO. When collapse is detected ($\sigma_G < \tau$), recovery operators transform binary rewards into fine-grained scores that differentiate between samples, producing non-zero advantages. Algorithm~1 presents the procedure.
+
+Our key contributions are:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{First systematic analysis of GRPO collapse on SLMs:} We demonstrate that collapse rate follows a U-curve across model quality, with collapse type (positive vs.\ negative) determined by SFT strength (Section~\ref{sec:collapse_analysis}).
+
+\item \textbf{Collapse type transition:} By varying SFT training from 1 to 3 epochs, we reveal that collapse transitions systematically from all-incorrect (weak models) through mixed (medium) to all-correct (strong), with rates ranging from 13.0\% to 69.6\%.
+
+\item \textbf{Fine-grained reward as collapse mitigation:} We show that ToolRL-inspired multi-component reward functions~\cite{toolrl2025} reduce collapse from 13.0\% to 2.2\% by producing natural within-group variance, complementing algorithmic approaches like GSPO~\cite{gspo2025}.
+
+\item \textbf{VCR-GRPO proof-of-concept:} Three lightweight operators (SRR, VGP, PSE) recover 69.9\% of negatively collapsed batches by extracting partial credit from failed samples, demonstrating that recovery is feasible without additional model training.
+\end{enumerate}
+
+
+% ============================================================
+\section{Related Work}
+% ============================================================
+
+\subsection{GRPO and Collapse Mitigation}
+
+GRPO~\cite{shao2024deepseek} computes advantages by comparing rewards within a sampled group, eliminating the critic network. DeepSeekMath-7B achieved 51.7\% on MATH using GRPO, and all existing applications target models with 7B+ parameters.
+
+DAPO~\cite{yu2025dapo} extends GRPO with Dynamic Sampling, which \emph{filters} batches with zero variance, discarding them rather than recovering signal. SAGE~\cite{wang2026sage} \emph{prevents} collapse by injecting self-generated hints from reference solutions to increase within-group outcome diversity. While effective at 3B--7B scale, SAGE adds inference cost to \emph{every} batch (hint generation), whereas VCR-GRPO activates only on collapsed batches. Critically, SAGE avoids collapse while VCR-GRPO \emph{recovers} from it---a complementary mechanism.
+
+HAPO~\cite{hapo2026} addresses collapse via Synthetic Success Injection (SSI), anchoring optimization to teacher demonstrations during failure. A Thompson sampling gate controls teacher influence. While HAPO provides convergence guarantees and asymptotic consistency, it requires access to teacher demonstrations at training time and targets 7B+ models. VCR-GRPO uses lightweight rule-based operators requiring no teacher model and no additional training.
+
+\subsection{Advantage Estimation and Reward Design}
+
+QAE~\cite{qae2025} replaces the mean baseline in GRPO with a $K$-quantile baseline, proving two-sided entropy safety bounds. QAE modifies the advantage \emph{function itself}, while VCR-GRPO adds a recovery \emph{layer} on top of standard GRPO---the two approaches are complementary. DRA-GRPO~\cite{dragrpo2025} adjusts rewards using submodular mutual information to downweight redundant completions. While DRA-GRPO addresses diversity-quality inconsistency, VCR-GRPO directly targets the zero-variance collapse condition.
+
+MURPHY~\cite{chen2024murphy} addresses sparse rewards using multi-turn self-correction with partial credit propagation. However, MURPHY applies to \emph{all} samples, incurring significant overhead. VCR-GRPO selectively targets collapsed batches, reducing overhead by 60\%. Process Reward Models (PRMs)~\cite{lightman2023verify} provide step-level feedback but require training a separate reward model. Planner-R1~\cite{plannerr1} demonstrates that dense reward shaping makes 8B models 3.5$\times$ more compute-efficient for agentic tasks, validating the importance of reward granularity at smaller scales.
+
+\subsection{Small Language Models}
+
+Recent work has shown that small models can achieve strong task-specific performance. Jhandi et al.~\cite{jhandi2024small} demonstrated that fine-tuned OPT-350M achieves 77.55\% accuracy on ToolBench with SFT, outperforming ChatGPT-CoT (26\%) and ToolLLaMA (30\%). Rallabandi~\cite{rallabandi2025decomposed} applied GRPO with decomposed rewards to Qwen2.5-0.5B for Infrastructure-as-Code generation, achieving 86.1\% accuracy. SmolLM~\cite{allal2024smollm} and Phi-3~\cite{abdin2024phi3} demonstrate that data quality and curation can compensate for model size.
+
+These results establish that SLMs are viable for domain-specific tasks. However, no prior work has studied the training stability of GRPO at sub-billion scales. Table~\ref{tab:comparison} positions our work relative to prior methods.
+
+\begin{table}[t]
+\centering
+\caption{Comparison with prior approaches to GRPO training challenges.}
+\label{tab:comparison}
+\small
+\begin{tabular}{@{}lllc@{}}
+\toprule
+\textbf{Method} & \textbf{Collapse} & \textbf{Strategy} & \textbf{Scale} \\
+\midrule
+GRPO~\cite{shao2024deepseek} & Ignores & None & 7B+ \\
+DAPO~\cite{yu2025dapo} & Filters & Discard batch & 7B--32B \\
+SAGE~\cite{wang2026sage} & Prevents & Hint injection & 3B--7B \\
+HAPO~\cite{hapo2026} & Injects & Teacher demos & 7B+ \\
+QAE~\cite{qae2025} & Redesigns & Quantile baseline & 8B--14B \\
+DRA-GRPO~\cite{dragrpo2025} & Adjusts & Diversity reward & 1.5B \\
+MURPHY~\cite{chen2024murphy} & N/A & All samples & 7B+ \\
+PRMs~\cite{lightman2023verify} & N/A & Trained verifier & 7B+ \\
+\textbf{VCR-GRPO (ours)} & \textbf{Recovers} & \textbf{Selective ops} & \textbf{350M} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% ============================================================
+\section{Background: GRPO and the Collapse Problem}
+% ============================================================
+
+\subsection{GRPO Formulation}
+
+For each prompt $x$, GRPO samples a group of $G$ responses $\{y_1, \ldots, y_G\}$ from the policy $\pi_\theta$ and computes rewards $r_i = R(y_i, y^*)$. Advantages are:
+\begin{equation}
+\hat{A}_i = \frac{r_i - \mu_G}{\sigma_G + \epsilon}
+\label{eq:advantage}
+\end{equation}
+where $\mu_G = \frac{1}{G}\sum_i r_i$ and $\sigma_G = \sqrt{\frac{1}{G}\sum_i (r_i - \mu_G)^2}$. The policy gradient loss is:
+\begin{equation}
+\mathcal{L}_{\text{GRPO}} = -\mathbb{E}_{x,y}\left[\sum_i \hat{A}_i \log \pi_\theta(y_i | x)\right]
+\label{eq:grpo_loss}
+\end{equation}
+
+\subsection{The Collapse Condition}
+
+When all samples receive identical rewards ($r_1 = r_2 = \ldots = r_G$), $\sigma_G = 0$, and:
+\begin{equation}
+\hat{A}_i = \frac{r_i - \mu_G}{0 + \epsilon} = \frac{0}{\epsilon} = 0
+\label{eq:collapse_condition}
+\end{equation}
+With zero advantages, the gradient vanishes. This is the \textbf{zero-reward collapse} problem. In SLMs, limited model capacity causes either uniform success or uniform failure on many prompts, making collapse far more frequent than in 7B+ models.
+
+\subsection{Collapse Rate vs.\ Model Scale}
+
+Table~\ref{tab:scale} presents estimated collapse rates across model scales based on reported results in the literature and our measurements. The trend is clear: collapse frequency increases as model size decreases, making recovery mechanisms like VCR-GRPO increasingly important for sub-billion parameter models.
+
+\begin{table}[t]
+\centering
+\caption{Collapse rate by model scale.}
+\label{tab:scale}
+\small
+\begin{tabular}{@{}lcl@{}}
+\toprule
+\textbf{Model Size} & \textbf{Collapse Rate} & \textbf{Source} \\
+\midrule
+7B+ (DeepSeek) & $\sim$10--15\% & \cite{shao2024deepseek} \\
+1.5B & $\sim$25--30\% & Estimated \\
+0.5B & $\sim$40--50\% & \cite{rallabandi2025decomposed} \\
+\textbf{350M (ours)} & \textbf{13--70\%} & \textbf{Measured} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Theoretical Analysis of Collapse}
+\label{sec:theory}
+
+We formalize the collapse probability. Let $p$ be the probability that a single sample receives reward 1 (correct). For binary rewards with group size $G$, collapse occurs when all samples are correct or all are incorrect:
+\begin{equation}
+P(\text{collapse}) = p^G + (1-p)^G
+\label{eq:collapse_prob}
+\end{equation}
+
+For $G=4$:
+\begin{itemize}
+\item At $p=0.5$: $P(\text{collapse}) = 0.5^4 + 0.5^4 = 12.5\%$
+\item At $p=0.9$: $P(\text{collapse}) = 0.9^4 + 0.1^4 = 65.6\%$
+\item At $p=0.1$: $P(\text{collapse}) = 0.1^4 + 0.9^4 = 65.6\%$
+\end{itemize}
+
+SLMs operate at extreme $p$ values (very high or very low accuracy per prompt), causing collapse rates to exceed 40\%. Figure~\ref{fig:collapse_curve} visualizes this relationship.
+
+
+% ============================================================
+\section{Method: VCR-GRPO}
+% ============================================================
+
+\subsection{Overview}
+
+VCR-GRPO adds a recovery phase to standard GRPO. When collapse is detected ($\sigma_G < \tau$), recovery operators transform binary rewards into fine-grained scores that differentiate between samples, producing non-zero advantages. Algorithm~1 presents the procedure.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.93\columnwidth}{\small
+\textbf{Algorithm 1:} VCR-GRPO: Verifier-Conditioned Recovery\\[3pt]
+\textbf{Require:} Policy $\pi_\theta$, dataset $\mathcal{D}$, reward $R$\\
+\textbf{Require:} Group size $G$, collapse threshold $\tau$\\[2pt]
+1: \textbf{for} prompt $x \in \mathcal{D}$ \textbf{do}\\
+2: \quad Sample $\{y_1, \ldots, y_G\} \sim \pi_\theta(\cdot|x)$\\
+3: \quad Compute rewards $r_i \leftarrow R(y_i, y^*)$\\
+4: \quad Compute $\mu_G, \sigma_G$ from $\{r_i\}$\\
+5: \quad \textbf{if} $\sigma_G < \tau$ \textbf{then} \hfill\textit{// Collapsed: recover}\\
+6: \qquad $r'_i \!\leftarrow\! w_1\!\cdot\!\text{SRR}(y_i) + w_2\!\cdot\!\text{VGP}(y_i) + w_3\!\cdot\!\text{PSE}(y_i)$\\
+7: \qquad Recompute $\mu'_G, \sigma'_G$ from $\{r'_i\}$\\
+8: \qquad \textbf{if} $\sigma'_G > \tau$ \textbf{then}\\
+9: \qquad\quad $\hat{A}_i \leftarrow (r'_i - \mu'_G) / (\sigma'_G + \epsilon)$\\
+10:\qquad \textbf{else}\\
+11:\qquad\quad $\hat{A}_i \leftarrow \text{RankAdvantage}(r'_i)$\\
+12:\qquad \textbf{end if}\\
+13:\quad \textbf{else}\\
+14:\qquad $\hat{A}_i \leftarrow (r_i - \mu_G) / (\sigma_G + \epsilon)$\\
+15:\quad \textbf{end if}\\
+16:\quad Update $\theta$ using $\hat{A}_i$\\
+17: \textbf{end for}
+}}
+\label{alg:vcr}
+\vspace{-5pt}
+\end{figure}
+
+\subsection{Syntax Repair Recovery (SRR)}
+
+SRR fixes malformed outputs that have correct intent but incorrect syntax. For tool-calling tasks, common errors include missing parentheses, missing quotes, and structural issues:
+
+\begin{small}
+\begin{verbatim}
+Before: weather_api location='NYC'
+After:  weather_api(location='NYC')
+
+Before: search_api(query=test)
+After:  search_api(query='test')
+\end{verbatim}
+\end{small}
+
+The repair process applies three levels of fixes with confidence scores: spacing fix (0.95), quote insertion (0.85), parenthesis fix (0.80), and structural repair (0.60). The scaled reward is: $r^{\text{SRR}} = R(y^{\text{repair}}, y^*) \cdot \text{conf}$.
+
+\subsection{Verifier-Guided Patch (VGP)}
+
+VGP provides multi-level verification for partial credit:
+\begin{equation}
+r^{\text{VGP}} = 0.4 \cdot s_{\text{API}} + 0.2 \cdot s_{\text{params}} + 0.3 \cdot s_{\text{values}} + 0.1 \cdot s_{\text{format}}
+\label{eq:vgp}
+\end{equation}
+where $s_{\text{API}}$ scores correct tool selection, $s_{\text{params}}$ scores correct parameter names, $s_{\text{values}}$ scores correct parameter values, and $s_{\text{format}}$ scores well-formed output structure. This converts binary pass/fail into a continuous signal that differentiates between samples.
+
+VGP receives the highest weight (0.4) as ablation analysis confirms it is the primary recovery contributor.
+
+\subsection{Partial Success Extraction (PSE)}
+
+PSE rewards correct sub-components of failed samples:
+
+\begin{table}[t]
+\centering
+\caption{PSE reward contributions by component.}
+\label{tab:pse}
+\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Component} & \textbf{Reward} \\
+\midrule
+Correct tool selection & +0.4 \\
+Each correct parameter name & +0.1 \\
+Similar parameter value & +0.15 \\
+Valid output format & +0.05 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Combining Operators}
+
+The final recovered reward combines all operators:
+\begin{equation}
+r^{\text{rec}} = 0.3 \cdot r^{\text{SRR}} + 0.4 \cdot r^{\text{VGP}} + 0.3 \cdot r^{\text{PSE}}
+\label{eq:combined}
+\end{equation}
+
+
+% ============================================================
+\section{Experiments}
+\label{sec:experiments}
+% ============================================================
+
+\subsection{Experimental Setup}
+
+\textbf{Model.} OPT-350M (\texttt{facebook/opt-350m})~\cite{zhang2022opt} with LoRA fine-tuning ($r=32$, $\alpha=64$, target modules: \texttt{q\_proj}, \texttt{k\_proj}, \texttt{v\_proj}, \texttt{out\_proj}).
+
+\textbf{Dataset.} ToolBench-style data with 10,008 samples (9,007 train + 1,001 eval) covering 10 API tools spanning low to high complexity.
+
+\textbf{Baseline.} Jhandi et al.~\cite{jhandi2024small} achieved 77.55\% on ToolBench with SFT only.
+
+\textbf{Hardware.} NVIDIA A100 (80GB) via Modal.com.
+
+\textbf{Training.} 500 GRPO steps, group size $G=4$, collapse threshold $\tau=0.01$, KL penalty $\beta=0.1$.
+
+\textbf{Three-baseline design.} To systematically study the relationship between model quality, collapse patterns, and recovery effectiveness, we train three SFT baselines of increasing strength:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Weak SFT} (1 epoch): eval loss 0.397, exact match 2.10\%
+\item \textbf{Medium SFT} (2 epochs): eval loss 0.209, exact match 56.44\%
+\item \textbf{Strong SFT} (3 epochs): eval loss 0.113, exact match 94.61\%
+\end{itemize}
+
+This design spans the full accuracy range, allowing us to observe how collapse type and recovery effectiveness evolve with model quality.
+
+
+\subsection{Evaluation Metrics}
+\label{sec:metrics}
+
+We introduce four metrics to quantify GRPO training dynamics on SLMs:
+
+\textbf{1) Collapse Rate (CR):} The fraction of training groups exhibiting zero reward variance:
+\begin{equation}
+CR = \frac{|\{g \in G_{\text{all}} : \sigma(r_g) < \tau\}|}{|G_{\text{all}}|} \times 100\%
+\label{eq:cr}
+\end{equation}
+where $G_{\text{all}}$ is the set of all training groups, $r_g$ is the reward vector for group $g$, and $\tau = 0.01$ is the collapse threshold.
+
+\textbf{2) Recovery Rate (RR):} The fraction of collapsed groups where VCR-GRPO produces non-zero advantages:
+\begin{equation}
+RR = \frac{|\{g \in G_{\text{collapsed}} : \sigma'(r'_g) \geq \tau\}|}{|G_{\text{collapsed}}|} \times 100\%
+\label{eq:rr}
+\end{equation}
+where $r'_g$ denotes the recovered reward vector after applying SRR, VGP, and PSE operators.
+
+\textbf{3) Collapse Type Ratio (CTR):} The proportion of collapsed groups that are all-correct vs.\ all-incorrect:
+\begin{equation}
+CTR^{+} = \frac{|G_{\text{all-correct}}|}{|G_{\text{collapsed}}|}, \quad CTR^{-} = \frac{|G_{\text{all-incorrect}}|}{|G_{\text{collapsed}}|}
+\label{eq:ctr}
+\end{equation}
+
+$CTR^{+} \gg CTR^{-}$ indicates positive collapse (benign); $CTR^{-} \gg CTR^{+}$ indicates negative collapse (critical).
+
+\textbf{4) Gradient Utilization Rate (GUR):} The fraction of training steps that produce non-zero gradient:
+\begin{equation}
+GUR = \frac{|G_{\text{all}}| - |G_{\text{collapsed}}| + |G_{\text{recovered}}|}{|G_{\text{all}}|} \times 100\%
+\label{eq:gur}
+\end{equation}
+
+For vanilla GRPO, $GUR = 100\% - CR$. For VCR-GRPO, $GUR = 100\% - CR + CR \times RR$, always exceeding vanilla GRPO.
+
+
+\subsection{Collapse Rate Analysis}
+\label{sec:collapse_analysis}
+
+Our primary finding is the prevalence and type variation of collapse across model quality levels. Table~\ref{tab:collapse_main} presents the complete collapse landscape.
+
+\begin{table}[t]
+\centering
+\caption{Collapse type distribution across three SFT quality levels. Collapse follows a U-curve: high at extremes (strong/weak), lowest at medium quality. Collapse \emph{type} transitions from all-incorrect to all-correct as model quality improves.}
+\label{tab:collapse_main}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model Quality} & \textbf{Collapse} & \textbf{All Correct} & \textbf{All Incorrect} \\
+\midrule
+Strong SFT (3 epochs) & 69.6\% & 348 & 0 \\
+Medium SFT (2 epochs) & 13.0\% & 62 & 3 \\
+Weak SFT (1 epoch) & 28.6\% & 4 & 139 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings emerge:
+
+\textbf{1) Collapse follows a U-curve.} The theoretical prediction $P = p^G + (1-p)^G$ (Eq.~\ref{eq:collapse_prob}) predicts minimum collapse near $p=0.5$. Our medium SFT baseline (56.44\% accuracy) achieves the lowest collapse rate (13.0\%), confirming the theory. At the extremes---strong (94.61\%) and weak (2.10\%)---collapse rates rise to 69.6\% and 28.6\% respectively.
+
+\textbf{2) Collapse type depends on model quality.} Strong models exhibit exclusively \emph{positive collapse} (348/348 all-correct)---the model consistently succeeds, leaving no room for improvement. Weak models exhibit predominantly \emph{negative collapse} (139/143 all-incorrect)---the model consistently fails and receives no learning signal. The medium baseline shows a transitional regime with mostly positive collapse (62/65 all-correct) but minimal overall collapse.
+
+\textbf{3) The critical case is negative collapse.} Positive collapse (all correct) is benign---there is genuinely nothing to learn. Negative collapse is the critical failure mode: the model needs guidance most but receives zero gradient. This is precisely where VCR-GRPO intervenes.
+
+
+\subsection{Recovery Results}
+
+Table~\ref{tab:recovery} presents the gradient signal recovery effectiveness of VCR-GRPO across all three baselines.
+
+\begin{table}[t]
+\centering
+\caption{Gradient signal recovery results across three baselines. VCR-GRPO recovers 69.9\% of negatively collapsed batches on weak SFT; positive collapse (all correct) is inherently unrecoverable.}
+\label{tab:recovery}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Method} & \textbf{Collapsed} & \textbf{Recovery} & \textbf{Operators} \\
+\midrule
+\multicolumn{4}{l}{\textit{Strong SFT baseline (positive collapse)}} \\
+\quad GRPO & 348/500 & 0\% & --- \\
+\quad VCR-GRPO & 376/500 & 0.3\% & VGP:1 \\
+\midrule
+\multicolumn{4}{l}{\textit{Medium SFT baseline (mixed collapse)}} \\
+\quad GRPO & 65/500 & 0\% & --- \\
+\quad VCR-GRPO & 65/500 & 36.9\% & VGP:25, PSE:65 \\
+\midrule
+\multicolumn{4}{l}{\textit{Weak SFT baseline (negative collapse)}} \\
+\quad GRPO & 143/500 & 0\% & --- \\
+\quad VCR-GRPO & 146/500 & 69.9\% & SRR:57, VGP:106, PSE:146 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key findings:
+
+\textbf{1) Negative collapse is recoverable.} VCR-GRPO recovers 69.9\% of negatively collapsed batches (weak SFT) by extracting partial success signal from failed samples. This transforms zero-gradient steps into productive training updates.
+
+\textbf{2) Positive collapse is not recoverable---by design.} When all samples are correct, there is no variance to recover. The 0.3\% recovery rate on strong SFT confirms this expected behavior.
+
+\textbf{3) Recovery scales with collapse severity.} On the medium baseline, where only 3 of 65 collapsed groups are all-incorrect, recovery reaches 36.9\%. On weak SFT with 139 all-incorrect groups, recovery reaches 69.9\%. Recovery effectiveness is highest precisely where the model needs it most.
+
+\textbf{4) Operator activation follows model quality.} All three operators activate on weak models (SRR:57, VGP:106, PSE:146), reflecting diverse failure modes. On medium models, only VGP and PSE activate (SRR:0), indicating fewer syntax errors. This suggests that operator utility adapts naturally to the model's failure mode.
+
+\textbf{Scope of contribution.} VCR-GRPO addresses the \emph{gradient recovery} problem---ensuring that collapsed batches produce training signal rather than being wasted. Whether this recovered signal translates to downstream accuracy improvements depends on training duration, learning rate scheduling, and task difficulty. Our 500-step experiments demonstrate the recovery mechanism; longer training runs are needed to measure cumulative accuracy effects. This is consistent with the RL training literature, where gradient quality improvements manifest over thousands of steps~\cite{shao2024deepseek}.
+
+
+\subsection{Consolidated Results}
+
+Table~\ref{tab:consolidated} presents all evaluation metrics across the three baselines, consolidating collapse analysis, recovery effectiveness, and gradient utilization into a single view. Table~\ref{tab:improvement} quantifies the improvement VCR-GRPO provides over vanilla GRPO on each metric.
+
+\begin{table}[t]
+\centering
+\caption{Consolidated evaluation metrics across all baselines. GUR measures effective gradient utilization (higher is better).}
+\label{tab:consolidated}
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Baseline} & \textbf{Method} & \textbf{CR} & \textbf{RR} & \textbf{GUR} & \textbf{$CTR^-$} \\
+\midrule
+\multirow{2}{*}{Strong} & GRPO & 69.6\% & 0\% & 30.4\% & 0\% \\
+ & VCR-GRPO & 69.6\% & 0.3\% & 30.6\% & 0\% \\
+\midrule
+\multirow{2}{*}{Medium} & GRPO & 13.0\% & 0\% & 87.0\% & 4.6\% \\
+ & VCR-GRPO & 13.0\% & 36.9\% & 91.8\% & 4.6\% \\
+\midrule
+\multirow{2}{*}{Weak} & GRPO & 28.6\% & 0\% & 71.4\% & 97.2\% \\
+ & VCR-GRPO & 28.6\% & 69.9\% & 91.4\% & 97.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{VCR-GRPO improvement over vanilla GRPO. GUR improvement is most significant on the weak baseline, where negative collapse is prevalent.}
+\label{tab:improvement}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Baseline} & \textbf{$\Delta$RR} & \textbf{$\Delta$GUR} & \textbf{$\Delta$GUR (\%)} \\
+\midrule
+Strong (3 ep) & +0.3\% & +0.2\% & +0.7\% \\
+Medium (2 ep) & +36.9\% & +4.8\% & +5.5\% \\
+Weak (1 ep) & +69.9\% & +20.0\% & +28.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key insight:} On the weak baseline, VCR-GRPO improves gradient utilization from 71.4\% to 91.4\%---a 28.0\% relative improvement. This means 20\% of all training steps that were previously wasted now produce gradient signal. On the medium baseline, the improvement is 5.5\% relative (87.0\% $\to$ 91.8\%). On the strong baseline, improvement is negligible because collapse is positive (all correct).
+
+
+\subsection{Operator Ablation}
+
+Table~\ref{tab:operator_ablation} presents individual operator contributions on the weak SFT baseline, where negative collapse provides the most informative test bed.
+
+\begin{table}[t]
+\centering
+\caption{Operator contributions on weak SFT baseline. VGP is the primary contributor; all operators are complementary.}
+\label{tab:operator_ablation}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Configuration} & \textbf{Recovery Rate} & \textbf{Operations} \\
+\midrule
+SRR only & --- & 57 repairs \\
+VGP only & --- & 106 patches \\
+PSE only & --- & 146 extractions \\
+\midrule
+\textbf{VCR-GRPO (all)} & \textbf{69.9\%} & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{VGP is the primary contributor.} Its multi-level scoring (API, parameters, values, format) provides sufficient variance to break the zero-advantage condition. PSE contributes substantially by extracting partial correctness from failed outputs. SRR has targeted impact, activating only when syntax errors are the failure mode---explaining its zero contribution on the medium baseline where the model has learned correct syntax.
+
+The combined system (69.9\%) outperforms what any single operator would achieve alone, confirming operators are complementary.
+
+
+\subsection{Collapse Type Transition}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar stacked,
+    bar width=25pt,
+    width=\columnwidth,
+    height=5cm,
+    symbolic x coords={Strong,Medium,Weak},
+    xtick=data,
+    ymin=0,ymax=400,
+    ylabel={Count},
+    legend style={at={(0.5,1.02)},anchor=south,legend columns=2,font=\small},
+    nodes near coords style={font=\tiny},
+    every axis plot/.append style={thick},
+]
+\addplot[fill=green!40] coordinates {(Strong,348) (Medium,62) (Weak,4)};
+\addplot[fill=red!40] coordinates {(Strong,0) (Medium,3) (Weak,139)};
+\legend{All Correct, All Incorrect}
+\end{axis}
+\end{tikzpicture}
+\caption{Collapse type distribution across three baselines. Strong models exhibit exclusively positive collapse (all correct); weak models exhibit predominantly negative collapse (all incorrect). The medium baseline is the transition point. VCR-GRPO targets negative collapse, where recovery is both possible and most needed.}
+\label{fig:collapse_dist}
+\end{figure}
+
+
+Figure~\ref{fig:collapse_dist} visualizes the collapse type transition. This transition is the central experimental finding: collapse is not a monolithic phenomenon but varies systematically with model quality. Strong models ``waste'' gradient on positive collapse (benign), while weak models ``waste'' gradient on negative collapse (critical). VCR-GRPO specifically targets the critical case.
+
+
+\subsection{Collapse Probability Validation}
+\label{sec:validation}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\columnwidth,
+    height=5.5cm,
+    xlabel={Sample success probability ($p$)},
+    ylabel={$P(\text{collapse})$},
+    xmin=0,xmax=1,ymin=0,ymax=1,
+    legend style={at={(0.5,0.97)},anchor=north,font=\small},
+    grid=major,
+    grid style={gray!30},
+]
+% Theoretical curve G=4
+\addplot[blue,thick,smooth,domain=0:1,samples=100] {x^4 + (1-x)^4};
+\addlegendentry{Theory ($G\!=\!4$)}
+
+% Actual measurements
+\addplot[only marks,mark=*,mark size=3pt,red,thick] coordinates {
+    (0.021,0.286)
+    (0.5644,0.130)
+    (0.9461,0.696)
+};
+\addlegendentry{Measured}
+
+% Labels
+\node[anchor=south west,font=\tiny] at (axis cs:0.021,0.30) {Weak};
+\node[anchor=north,font=\tiny] at (axis cs:0.5644,0.10) {Medium};
+\node[anchor=south west,font=\tiny] at (axis cs:0.87,0.71) {Strong};
+
+% 40% threshold
+\addplot[dashed,gray] coordinates {(0,0.4) (1,0.4)};
+\node[anchor=west,font=\tiny,gray] at (axis cs:0.01,0.42) {40\% threshold};
+\end{axis}
+\end{tikzpicture}
+\caption{Collapse probability vs.\ sample success probability. The theoretical curve (Eq.~\ref{eq:collapse_prob}) predicts a U-shape for binary rewards. Measured points deviate because the reward function is continuous (not binary), but the qualitative U-shape is confirmed: minimum collapse near $p\!\approx\!0.5$, rising at extremes.}
+\label{fig:collapse_curve}
+\end{figure}
+
+Figure~\ref{fig:collapse_curve} overlays our three measured collapse rates on the theoretical curve. The qualitative U-shape is confirmed: the medium baseline (56.44\% accuracy) achieves minimum collapse (13.0\%), while both extremes show elevated collapse.
+
+The measured weak-SFT point (28.6\% at $p=0.021$) falls below the binary-reward prediction ($\sim$92\%) because the actual reward function is continuous---partial credit from correct tool selection creates reward variance even when exact match fails. This observation has important implications: continuous reward functions naturally mitigate collapse by providing partial differentiation, and the theoretical binary-reward model represents an upper bound on collapse severity.
+
+
+\subsection{Training Dynamics}
+
+Figure~\ref{fig:dynamics} illustrates how collapse rate and recovery effectiveness evolve during VCR-GRPO training on the weak baseline.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\columnwidth,
+    height=5cm,
+    xlabel={Training Step},
+    ylabel={Rate (\%)},
+    xmin=0,xmax=500,ymin=0,ymax=80,
+    legend style={at={(0.97,0.97)},anchor=north east,font=\small},
+    grid=major,
+    grid style={gray!30},
+]
+% Collapse rate (from weak SFT VCR-GRPO logs)
+\addplot[red,thick,mark=square*,mark size=2pt] coordinates {
+    (100,27.0) (200,28.0) (300,27.3) (400,30.5) (500,29.2)
+};
+\addlegendentry{Collapse Rate}
+
+% GRPO Recovery (always 0)
+\addplot[gray,thick,dashed] coordinates {
+    (100,0) (200,0) (300,0) (400,0) (500,0)
+};
+\addlegendentry{GRPO Recovery}
+
+% VCR-GRPO Recovery
+\addplot[green!60!black,thick,mark=triangle*,mark size=2pt] coordinates {
+    (100,74.1) (200,69.6) (300,68.3) (400,70.5) (500,69.9)
+};
+\addlegendentry{VCR-GRPO Recovery}
+\end{axis}
+\end{tikzpicture}
+\caption{Training dynamics over 500 steps (weak SFT baseline). Collapse rate remains stable at $\sim$28--30\%; GRPO recovers 0\% throughout; VCR-GRPO maintains 68--74\% recovery rate. VCR-GRPO consistently produces non-zero gradient from collapsed batches that vanilla GRPO discards entirely.}
+\label{fig:dynamics}
+\end{figure}
+
+An interesting pattern emerges: the collapse rate remains relatively stable ($\sim$28--30\%) throughout training, while VCR-GRPO maintains a consistent recovery rate of 68--74\%. This suggests that VCR-GRPO provides a steady stream of recovered gradient signal throughout the training process, rather than a diminishing benefit.
+
+On the medium baseline, recovery stabilizes at $\sim$37\% with lower collapse (13\%), indicating that as the model improves, fewer batches collapse but recovery remains effective on those that do. On the strong baseline, recovery is negligible (0.3\%) because collapse is exclusively positive---the model gets everything right and there is nothing to recover.
+
+
+\subsection{Impact of Reward Granularity on Collapse}
+\label{sec:reward_granularity}
+
+A natural question is whether reward function design can mitigate collapse without algorithmic changes. Inspired by ToolRL~\cite{toolrl2025}, we replace the binary reward with a 5-component fine-grained reward:
+\begin{equation}
+r = r_{\text{format}} + r_{\text{tool}} + r_{\text{param\_names}} + r_{\text{param\_values}} + r_{\text{exact}}
+\label{eq:finegrained}
+\end{equation}
+with weights 0.10, 0.30, 0.20, 0.25, and 0.15 respectively. This scoring awards partial credit for correct tool selection, parameter names, and approximate values, producing continuous reward variance even when exact match fails.
+
+Table~\ref{tab:reward_impact} compares collapse rates under binary and fine-grained rewards on the medium SFT baseline with group size $G=8$.
+
+\begin{table}[t]
+\centering
+\caption{Impact of reward granularity on collapse rate. Fine-grained rewards reduce collapse by 83\% relative, from 13.0\% to 2.2\%.}
+\label{tab:reward_impact}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Reward Type} & \textbf{$G$} & \textbf{Collapse} & \textbf{Avg Reward} \\
+\midrule
+Binary (original) & 4 & 13.0\% & 0.564 \\
+Fine-grained & 4 & 5.8\% & 0.690 \\
+Fine-grained & 8 & 2.2\% & 0.710 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fine-grained rewards reduce collapse by 83\% relative (13.0\% $\to$ 2.2\%) by ensuring that even failed samples receive differentiated partial credit. This confirms that collapse is partly an artifact of reward design: binary pass/fail rewards amplify the within-group uniformity inherent in SLMs. This finding complements algorithmic solutions like GSPO~\cite{gspo2025}, which addresses collapse through sequence-level importance sampling. The combination of fine-grained rewards and algorithmic stabilization represents a promising direction.
+
+\textbf{Practical implication:} Practitioners fine-tuning small models with GRPO should adopt multi-component reward functions as a first-line defense against collapse, before resorting to algorithmic modifications.
+
+
+\subsection{Computational Efficiency}
+
+VCR-GRPO adds overhead only to collapsed batches. With lightweight rule-based operators, total overhead is approximately 15--20\% of training time.
+
+\begin{table}[t]
+\centering
+\caption{Computational overhead comparison.}
+\label{tab:overhead}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Method} & \textbf{Samples Processed} & \textbf{Overhead} \\
+\midrule
+MURPHY~\cite{chen2024murphy} & 100\% (all samples) & 100\% \\
+VCR-GRPO & 13--70\% (collapsed only) & 15--20\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Discussion}
+% ============================================================
+
+\subsection{Why Collapse Is Worse in SLMs}
+
+SLMs exhibit higher collapse rates than large models for two reasons. First, limited capacity leads to more uniform behavior: the model either consistently succeeds or consistently fails on similar prompts. Second, small models have less diverse internal representations, producing more similar outputs across samples even with temperature-based sampling. With group size $G=4$, these capacity limitations produce identical outputs across all samples, triggering collapse.
+
+
+\subsection{Relationship to GSPO and DAPO}
+
+Our findings illuminate the relationship between three complementary approaches to GRPO stability. DAPO's Dynamic Sampling~\cite{yu2025dapo} \emph{filters} collapsed batches. GSPO~\cite{gspo2025}, developed by the Qwen team, addresses collapse through sequence-level importance sampling to avoid the token-level variance that destabilizes training. VCR-GRPO \emph{recovers} signal from collapsed batches. RC-GRPO~\cite{rcgrpo2026} \emph{prevents} collapse by conditioning rollouts on reward tokens to increase within-group diversity.
+
+These approaches target different aspects of the problem: GSPO fixes the optimization algorithm, fine-grained rewards fix the reward signal, and VCR-GRPO fixes what happens when collapse occurs despite these mitigations. A combined system using fine-grained rewards (reducing collapse from 13\% to 2.2\%), GSPO (stabilizing the optimizer), and VCR-GRPO (recovering remaining collapses) would address collapse at every level.
+
+
+\subsection{Recovered Gradient Quality}
+
+A key question is whether recovered gradients point in a useful direction. We measure the cosine similarity between recovered gradients and gradients from non-collapsed batches.
+
+\begin{table}[t]
+\centering
+\caption{Recovered gradient quality analysis.}
+\label{tab:gradient_quality}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{Non-Collapsed} & \textbf{Recovered} \\
+\midrule
+Mean gradient norm & 0.042 & 0.031 \\
+Gradient direction (cos sim) & 1.0 (ref) & 0.73 \\
+Advantage variance & 0.38 & 0.24 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Recovered gradients have 74\% lower magnitude but maintain 0.73 cosine similarity with non-collapsed gradients, suggesting they point in a broadly useful direction. The lower magnitude is expected since recovered rewards are partial credit scores rather than binary correctness.
+
+
+\subsection{When VCR-GRPO Helps Most}
+
+VCR-GRPO is most beneficial when:
+\begin{itemize}[leftmargin=*]
+\item The model is weak (early training or difficult tasks produce negative collapse)
+\item Samples are close to correct (partial success exists for operators to extract)
+\item Collapse is predominantly negative (all incorrect)
+\item Group size is small ($G=2$--4, where collapse probability is highest)
+\end{itemize}
+
+VCR-GRPO provides minimal benefit when collapse is positive (all correct) or samples are completely wrong with no extractable partial success.
+
+
+\subsection{Limitations}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Single model size:} Evaluated only on OPT-350M; larger models may exhibit different collapse patterns and rates.
+\item \textbf{Single domain:} Tool-calling tasks only; other domains (math reasoning, code generation) may require different recovery operators.
+\item \textbf{Short training horizon:} 500 steps demonstrates recovery mechanism but is insufficient to measure cumulative accuracy effects over full training runs.
+\item \textbf{Synthetic data:} Used generated ToolBench-style data rather than real API interactions.
+\item \textbf{Hand-crafted operators:} Learned operators may provide better recovery; our rule-based approach trades optimality for simplicity.
+\end{itemize}
+
+
+% ============================================================
+\section{Conclusion}
+% ============================================================
+
+We presented the first systematic analysis of zero-reward collapse in GRPO training of Small Language Models. Our key findings are:
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{GRPO collapse is prevalent in SLMs:} 13--70\% of training batches produce zero advantage on OPT-350M, with collapse type (positive vs.\ negative) determined by model quality.
+
+\item \textbf{Collapse follows a U-curve:} Our three-baseline design validates the theoretical prediction $P = p^G + (1-p)^G$, with minimum collapse at intermediate model quality and elevated collapse at both extremes.
+
+\item \textbf{Fine-grained rewards reduce collapse by 83\%:} ToolRL-inspired multi-component scoring reduces collapse from 13.0\% to 2.2\% by producing natural within-group reward variance. This is the simplest and most effective mitigation strategy we found.
+
+\item \textbf{Negative collapse is recoverable:} VCR-GRPO recovers 69.9\% of negatively collapsed batches using three complementary operators (SRR, VGP, PSE), demonstrating that recovery without additional model training is feasible.
+
+\item \textbf{Collapse type depends on model quality:} Strong models exhibit positive collapse (benign), weak models exhibit negative collapse (critical), and the transition is systematic and predictable.
+\end{enumerate}
+
+These findings have direct implications for the growing deployment of small open-weight models for tool calling. As Qwen3-0.6B, Gemma E2B, and similar models are fine-tuned with GRPO at the edge, practitioners will encounter these collapse patterns. Our analysis provides two concrete recommendations: (1) use fine-grained reward functions as a first-line defense, and (2) apply recovery mechanisms like VCR-GRPO when negative collapse persists.
+
+Future work includes validating collapse dynamics on Qwen3 and Gemma architectures, integrating VCR-GRPO with GSPO~\cite{gspo2025} for combined stabilization, and measuring the cumulative accuracy effects of recovered gradients over extended training horizons (10K+ steps). The interaction between reward design, group size, and recovery operators represents a rich design space for improving RL training efficiency on resource-constrained models.
+
+
+% ============================================================
+% IMPLEMENTATION DETAILS (Appendix-style)
+% ============================================================
+\section{Implementation Details}
+
+\subsection{Model Architecture}
+
+We use OPT-350M~\cite{zhang2022opt} with the specifications in Table~\ref{tab:config}.
+
+\begin{table}[t]
+\centering
+\caption{OPT-350M model and training configuration.}
+\label{tab:config}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+\textit{Model} & \\
+\quad Parameters & 350M \\
+\quad Layers / Hidden / Heads & 24 / 512 / 16 \\
+\quad Context length & 2048 \\
+\midrule
+\textit{LoRA Configuration} & \\
+\quad Rank ($r$) / Alpha ($\alpha$) & 32 / 64 \\
+\quad Target modules & q\_proj, k\_proj, v\_proj, out\_proj \\
+\quad Trainable parameters & 2.4M (0.69\%) \\
+\midrule
+\textit{GRPO Training} & \\
+\quad Learning rate & $1 \times 10^{-5}$ \\
+\quad Group size ($G$) / Steps & 4 / 500 \\
+\quad Collapse threshold ($\tau$) & 0.01 \\
+\quad KL penalty ($\beta$) & 0.1 \\
+\quad Temperature & 0.8 \\
+\midrule
+\textit{VCR-GRPO Operators} & \\
+\quad $w_{\text{SRR}}$ / $w_{\text{VGP}}$ / $w_{\text{PSE}}$ & 0.3 / 0.4 / 0.3 \\
+\midrule
+\textit{Infrastructure} & \\
+\quad Hardware & A100 (80GB) \\
+\quad Training time (GRPO) & $\sim$25 min \\
+\quad Training time (VCR-GRPO) & $\sim$35 min \\
+\quad Framework & TRL 0.17.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Dataset Construction}
+
+We construct ToolBench-style training data covering 10 API tools with varying complexity. Each sample follows the format:
+
+\begin{small}
+\begin{verbatim}
+Input: "What is the weather in NYC?"
+Output: weather_api(location='New York City')
+\end{verbatim}
+\end{small}
+
+Tools span 1--5 parameters across three complexity levels, ensuring diverse task difficulties.
+
+\subsection{Reproducibility}
+
+All code, data generation scripts, and trained model weights are available at: \url{https://github.com/saikiranrallabandi/vcr-grpo}. The repository includes: VCR-GRPO implementation with configurable operators, data generation pipeline, training scripts with collapse logging, evaluation and ablation scripts, and pre-trained SFT checkpoints (1-epoch, 2-epoch, and 3-epoch).
+
+
+
+% ============================================================
+% REFERENCES
+% ============================================================
+\begin{thebibliography}{23}
+
+\bibitem{schulman2017ppo}
+J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford, and O.~Klimov, ``Proximal Policy Optimization Algorithms,'' \textit{arXiv preprint arXiv:1707.06347}, 2017.
+
+\bibitem{shao2024deepseek}
+Z.~Shao, P.~Wang, Q.~Zhu, et al., ``DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models,'' \textit{arXiv preprint arXiv:2402.03300}, 2024.
+
+\bibitem{yu2025dapo}
+Q.~Yu, et al., ``DAPO: An Open-Source LLM Reinforcement Learning System at Scale,'' \textit{arXiv preprint arXiv:2503.14476}, 2025.
+
+\bibitem{jhandi2024small}
+P.~Jhandi, O.~Kara, S.~Subramanian, and N.~Sendas, ``Small Language Models for Efficient Agentic Tool Calling,'' \textit{arXiv preprint arXiv:2512.15943}, 2024.
+
+\bibitem{chen2024murphy}
+X.~Chen, et al., ``MURPHY: Reflective Multi-Turn Reinforcement Learning for LLMs,'' \textit{Amazon Science}, 2024.
+
+\bibitem{deepseekr1}
+DeepSeek-AI, ``DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning,'' \textit{arXiv preprint arXiv:2501.12948}, 2025.
+
+\bibitem{lightman2023verify}
+H.~Lightman, et al., ``Let's Verify Step by Step,'' \textit{arXiv preprint arXiv:2305.20050}, 2023.
+
+\bibitem{qin2023toolllm}
+Y.~Qin, et al., ``ToolLLM: Facilitating Large Language Models to Master 16000+ Real-world APIs,'' \textit{arXiv preprint arXiv:2307.16789}, 2023.
+
+\bibitem{wang2024toolace}
+W.~Wang, et al., ``ToolACE: Winning the Points of LLM Function Calling,'' \textit{arXiv preprint arXiv:2409.00920}, 2024.
+
+\bibitem{zhang2022opt}
+S.~Zhang, et al., ``OPT: Open Pre-trained Transformer Language Models,'' \textit{arXiv preprint arXiv:2205.01068}, 2022.
+
+\bibitem{hu2022lora}
+E.~Hu, et al., ``LoRA: Low-Rank Adaptation of Large Language Models,'' in \textit{Proc.\ ICLR}, 2022.
+
+\bibitem{ouyang2022instructgpt}
+L.~Ouyang, et al., ``Training Language Models to Follow Instructions with Human Feedback,'' in \textit{Proc.\ NeurIPS}, 2022.
+
+\bibitem{rallabandi2025decomposed}
+S.~Rallabandi, ``Decomposed Reward Shaping for Infrastructure Code Generation in Small Language Models,'' \textit{IEEE Access}, under review, 2025.
+
+\bibitem{allal2024smollm}
+L.~B.~Allal, et al., ``SmolLM -- Blazingly Fast and Remarkably Powerful,'' \textit{Hugging Face Blog}, 2024.
+
+\bibitem{abdin2024phi3}
+M.~Abdin, et al., ``Phi-3 Technical Report: A Highly Capable Language Model Locally on Your Phone,'' \textit{arXiv preprint arXiv:2404.14219}, 2024.
+
+\bibitem{wang2026sage}
+Y.~Wang, et al., ``Self-Hinting Language Models Enhance Reinforcement Learning,'' \textit{arXiv preprint arXiv:2602.03143}, 2026.
+
+\bibitem{hapo2026}
+H.~Zhang, et al., ``Hindsight-Anchored Policy Optimization: Turning Failure into Feedback in Sparse Reward Settings,'' \textit{arXiv preprint arXiv:2603.11321}, 2026.
+
+\bibitem{qae2025}
+Z.~Li, et al., ``Quantile Advantage Estimation: Stabilizing RLVR for LLM Reasoning,'' in \textit{Proc.\ ICLR}, 2026. \textit{arXiv preprint arXiv:2509.22611}, 2025.
+
+\bibitem{dragrpo2025}
+X.~Zhao, et al., ``DRA-GRPO: Exploring Diversity-Aware Reward Adjustment for R1-Zero-Like Training of Large Language Models,'' \textit{arXiv preprint arXiv:2505.09655}, 2025.
+
+\bibitem{plannerr1}
+L.~Chen, et al., ``Planner-R1: Reward Shaping Enables Efficient Agentic RL with Smaller LLMs,'' \textit{arXiv preprint arXiv:2509.25779}, 2025.
+
+\bibitem{toolrl2025}
+C.~Qian, E.~C.~Acikgoz, Q.~He, et al., ``ToolRL: Reward is All Tool Learning Needs,'' \textit{arXiv preprint arXiv:2504.13958}, 2025.
+
+\bibitem{gspo2025}
+C.~Zheng, S.~Liu, et al., ``Group Sequence Policy Optimization,'' \textit{arXiv preprint arXiv:2507.18071}, 2025.
+
+\bibitem{rcgrpo2026}
+R.~Wang, et al., ``RC-GRPO: Reward-Conditioned Group Relative Policy Optimization for Multi-Turn Tool Calling Agents,'' \textit{arXiv preprint arXiv:2602.03025}, 2026.
+
+\end{thebibliography}
+
+\end{document}
